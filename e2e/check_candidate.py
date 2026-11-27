@@ -108,6 +108,8 @@ def main():
     files = dict(committed_files(args.ref) if args.ref else working_files())
     module = files["go.mod"].decode().splitlines()[0].removeprefix("module ")
     minimum = next(line for line in files["go.mod"].decode().splitlines() if line.startswith("go "))
+    go_root = subprocess.check_output(["go", "env", "GOROOT"], text=True, cwd=ROOT).strip()
+    go_binary = str(Path(go_root) / "bin" / ("go.exe" if os.name == "nt" else "go"))
     with tempfile.TemporaryDirectory(prefix="zoowork-go-candidate-") as temp, mock_catalog() as base:
         root = Path(temp).resolve()
         proxy = root / "proxy"
@@ -123,15 +125,15 @@ def main():
         }
         (app / "go.mod").write_text(f"module sdk-candidate-consumer\n\n{minimum}\n")
         (app / "main.go").write_text(CONSUMER.replace("MODULE_PATH", module))
-        subprocess.run(["go", "get", f"{module}@{VERSION}"], check=True, cwd=app, env=environment)
-        subprocess.run(["go", "run", "."], check=True, cwd=app, env=environment)
+        subprocess.run([go_binary, "get", f"{module}@{VERSION}"], check=True, cwd=app, env=environment)
+        subprocess.run([go_binary, "run", "."], check=True, cwd=app, env=environment)
         print("Standalone Go project installed the module archive and passed the mock API smoke test.")
         if args.staging:
             environment["ZOOWORK_RUN_STAGING_E2E"] = "1"
-            subprocess.run(
-                ["go", "test", "-count=1", f"{module}/e2e", "-run", "^TestStagingProject$"],
-                check=True, cwd=app, env=environment,
-            )
+        subprocess.run(
+            [go_binary, "test", "-count=1", f"{module}/e2e", "-run", "^TestStagingProject$"],
+            check=True, cwd=app, env=environment,
+        )
 
 
 if __name__ == "__main__":
