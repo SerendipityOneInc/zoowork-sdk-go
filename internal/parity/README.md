@@ -7,9 +7,12 @@ HTTP client cleanup is covered by the respective SDK's own tests.
 | Capability | Coverage |
 | --- | --- |
 | Models, Agents and assignments | Catalog shapes, lifecycle, desired-state readiness, numeric pagination, labels, and attached Skills |
+| Agent Build and revisions | Build creation, session and run reads, apply and confirmed rebuild, safe publishing, revision lists and diffs |
+| Sharing and installation | Share link creation, listing and revocation, install preview and writes, cursor filters, installed Agent updates |
 | Channels and system prompts | Manual configuration, guided setup, Feishu aliases, prompt inspection, preview, upgrade |
 | Skills registry and Environments | ZIP form shape, scopes, versions, idempotency, Work-key Environment routes and encoded archive action |
 | Sessions and events | History, listing filters, opaque and legacy cursors, receipt acceptance, SSE envelopes, replay and helper extraction |
+| Session model settings | Model reads, optimistic version preconditions, model and thinking selection, omission and explicit null |
 | Artifacts and sandbox | Ownership-scoped metadata and download URLs, workspace file bytes, schedules, wake, exec and checksum-verified uploads |
 | Developer tools | Database, usage and balance, run output, approvals, custom tools, webhook endpoints and delivery operations |
 | Vault | Management, credential revisions, binding revocation and offboarding, beta and health handling |

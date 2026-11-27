@@ -117,8 +117,8 @@ func (c *Client) GetCustomToolCall(ctx context.Context, agentID, callID string) 
 	return c.object(ctx, http.MethodGet, agentPath(agentID)+"/custom_tool_calls/"+pathSegment(callID), nil, nil)
 }
 
-// ResolveCustomToolCall sends content blocks and optional is_error and
-// resolved_by fields for an application-executed call.
+// ResolveCustomToolCall sends content blocks and optional is_error, end_turn,
+// and resolved_by fields for an application-executed call.
 func (c *Client) ResolveCustomToolCall(ctx context.Context, agentID, callID string, input Object) (Object, error) {
 	return c.object(ctx, http.MethodPost, agentPath(agentID)+"/custom_tool_calls/"+pathSegment(callID)+"/result", nil, input)
 }

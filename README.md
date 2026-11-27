@@ -34,7 +34,7 @@ Run [the quickstart](examples/quickstart) with `go run ./examples/quickstart`. I
 - Inspect `*zoowork.Error` with `errors.As`. `Type` and `Code` retain the server's exact error labels. `Retryable` describes the HTTP failure class. Writes require your own retry decision and a stable idempotency key where the API supports it.
 - Vault management requires a Platform key and Vault availability on the account. Root Environment administration exposes the legacy Work-key API. Deprecated workspace file endpoints remain available where the deployment supports them.
 
-The SDK also covers Skills, Channels, system prompts, approvals, custom tools, artifacts, schedules, sandbox files and execution, database views, usage, balance, run output, webhooks and Vault. Use `go doc github.com/SerendipityOneInc/zoowork-sdk-go.Client` to inspect the installed client.
+The SDK also covers Agent Build, sharing and installation, revision inspection, Session model settings, Skills, Channels, system prompts, approvals, custom tools, artifacts, schedules, sandbox files and execution, database views, usage, balance, run output, webhooks and Vault. Use `go doc github.com/SerendipityOneInc/zoowork-sdk-go.Client` to inspect the installed client.
 
 ## Verify or release
 

@@ -236,6 +236,7 @@ type CustomToolUse struct {
 	TimeoutAt         *string
 	Outcome           string
 	IsError           *bool
+	EndTurn           *bool
 	ResolvedBy        *string
 	ResolutionChannel *string
 }
@@ -259,7 +260,8 @@ func ExtractCustomToolUse(event SessionEvent) *CustomToolUse {
 	return &CustomToolUse{
 		Phase: phase, CallID: eventString(p, "callId"), ToolCallID: eventStringPointer(p["toolCallId"]),
 		Name: eventStringPointer(p["name"]), Input: eventObject(p["input"]), TimeoutAt: eventStringPointer(p["timeoutAt"]),
-		Outcome: outcome, IsError: eventBoolPointer(p["isError"]), ResolvedBy: eventStringPointer(p["resolvedBy"]),
+		Outcome: outcome, IsError: eventBoolPointer(p["isError"]), EndTurn: eventBoolPointer(p["endTurn"]),
+		ResolvedBy:        eventStringPointer(p["resolvedBy"]),
 		ResolutionChannel: eventStringPointer(p["resolutionChannel"]),
 	}
 }

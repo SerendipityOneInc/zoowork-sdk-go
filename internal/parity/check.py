@@ -12,12 +12,16 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+from build_cases import BUILD_CASES
 from cases import CASES, MISSING, url_values
 from helper_cases import HELPER_CASES
+from session_model_cases import SESSION_MODEL_CASES
+from sharing_cases import SHARING_CASES
 
 HERE = Path(__file__).resolve().parent
 GO_ROOT = HERE.parents[1]
 LIFECYCLE_METHODS = {"go": {"CloseIdleConnections"}, "ts": set(), "py": {"aclose"}}
+CONTRACT_CASES = CASES + BUILD_CASES + SHARING_CASES + SESSION_MODEL_CASES + HELPER_CASES
 
 
 def normalize(value, kind):
@@ -80,6 +84,7 @@ def normalize(value, kind):
             names.extend([
                 ("call_id", "CallID", "callId"), ("name", "Name", "name"), ("input", "Input", "input"),
                 ("timeout_at", "TimeoutAt", "timeoutAt"), ("outcome", "Outcome", "outcome"),
+                ("end_turn", "EndTurn", "endTurn"),
                 ("resolved_by", "ResolvedBy", "resolvedBy"),
                 ("resolution_channel", "ResolutionChannel", "resolutionChannel"),
             ])
@@ -255,7 +260,7 @@ def main():
     args = parser.parse_args()
     if args.list:
         print("case\tGo\tTypeScript\tPython")
-        for case in CASES:
+        for case in CONTRACT_CASES:
             names = [(getattr(case, name) or {}).get("method", "") for name in ("go", "ts", "py")]
             print("\t".join((case.title, *names)))
         return 0
@@ -271,7 +276,7 @@ def main():
         try:
             for language in args.language or commands:
                 errors.extend(check_group(gateway, language, commands[language], GO_ROOT,
-                                          CASES + HELPER_CASES, args.python.resolve() / "src"))
+                                          CONTRACT_CASES, args.python.resolve() / "src"))
         finally:
             gateway.shutdown()
             worker.join()

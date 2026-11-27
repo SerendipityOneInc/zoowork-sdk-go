@@ -92,11 +92,14 @@ helper("ExtractToolCall", [assistant_event], None, ts_method="toolCall",
 custom = {"phase": "resolved", "callId": "tool_2", "toolCallId": "tool_req", "name": "tool",
           "input": {"q": "synthetic"}, "timeoutAt": "stamp", "outcome": "completed",
           "isError": False, "resolvedBy": "operator", "resolutionChannel": "api"}
-helper("ExtractCustomToolUse", [{"event_type": "agent.custom_tool_use", "payload": custom}], {
-    "phase": "resolved", "call_id": "tool_2", "tool_call_id": "tool_req", "name": "tool",
-    "input": {"q": "synthetic"}, "timeout_at": "stamp", "outcome": "completed", "is_error": False,
-    "resolved_by": "operator", "resolution_channel": "api",
-}, ts_method="customToolUse", py_method="custom_tool_use", normalize=same_normalizer("custom_tool"))
+for end_turn, name in ((None, "omitted"), (False, "false"), (True, "true")):
+    payload = custom if end_turn is None else {**custom, "endTurn": end_turn}
+    helper("ExtractCustomToolUse", [{"event_type": "agent.custom_tool_use", "payload": payload}], {
+        "phase": "resolved", "call_id": "tool_2", "tool_call_id": "tool_req", "name": "tool",
+        "input": {"q": "synthetic"}, "timeout_at": "stamp", "outcome": "completed", "is_error": False,
+        "end_turn": end_turn, "resolved_by": "operator", "resolution_channel": "api",
+    }, ts_method="customToolUse", py_method="custom_tool_use", normalize=same_normalizer("custom_tool"),
+           title=f"ExtractCustomToolUse end-turn flag {name}")
 
 for value, state in ((None, None), ({"state": "ok"}, "ok"), ({"state": "new_state"}, "unknown")):
     helper("VaultCredentialHealthState", [{"health": value}], state, normalize={"go": "optional_text"},

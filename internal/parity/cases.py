@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -379,6 +380,30 @@ tool_resolution = {"content": content, "is_error": False, "resolved_by": "local_
 add("ResolveCustomToolCall", [AGENT, "call_one", tool_resolution], post(A + "/custom_tool_calls/call_one/result", tool_resolution),
     py=[AGENT, "call_one"], kwargs=tool_resolution,
     ts=[AGENT, "call_one", {"content": content, "isError": False, "resolvedBy": "local_user"}])
+
+
+def check_tool_turn_result(expected):
+    def check(headers, raw):
+        assert headers.get_content_type() == "application/json"
+        actual = json.loads(raw)
+        # The gateway accepts both spellings. Preserve omission and explicit false.
+        if "endTurn" in actual:
+            assert "end_turn" not in actual
+            actual["end_turn"] = actual.pop("endTurn")
+        assert actual == expected, (expected, actual)
+    return check
+
+
+for end_turn in (False, True):
+    body = {**tool_resolution, "end_turn": end_turn}
+    add("ResolveCustomToolCall", [AGENT, "call_one", body],
+        post(A + "/custom_tool_calls/call_one/result", check_tool_turn_result(body),
+             status=202, response={**ROW, "end_turn": end_turn, "signaled": True}),
+        py=[AGENT, "call_one"], kwargs=body,
+        ts=[AGENT, "call_one", {"content": content, "isError": False, "resolvedBy": "local_user", "endTurn": end_turn}],
+        title=f"ResolveCustomToolCall preserves end_turn={end_turn}",
+        result={**ROW, "end_turn": end_turn, "signaled": True})
+
 opts("ListAgentWebhooks", [AGENT], get(A + "/webhooks", query={"limit": 2}), {"limit": 2})
 webhook = {"url": "https://example.test/webhook", "events": ["run.finished"]}
 add("CreateAgentWebhook", [AGENT, webhook], post(A + "/webhooks", webhook, headers=KEY),
