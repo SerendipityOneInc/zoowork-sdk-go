@@ -5,6 +5,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"os/signal"
 	"time"
 
 	zoowork "github.com/SerendipityOneInc/zoowork-sdk-go"
@@ -17,7 +18,9 @@ func main() {
 		log.Fatal(err)
 	}
 	defer client.CloseIdleConnections()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	interrupted, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithTimeout(interrupted, 2*time.Minute)
 	defer cancel()
 	if err := smoke.Run(ctx, client, os.Stdout); err != nil {
 		log.Fatal(err)

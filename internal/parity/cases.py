@@ -248,6 +248,22 @@ add("ListAllEvents", [AGENT, SESSION],
      get(S + "/events", query={"cursor": "next/+", "limit": 1}, response={"events": [evt2], "has_more": False})],
     go=[AGENT, SESSION, {"PageSize": 1}], ts=[AGENT, SESSION, {"pageSize": 1}],
     kwargs={"page_size": 1}, result=[expect1, expect2], normalize=dict.fromkeys(("ts", "go", "py"), "events"))
+add("ListEvents", [AGENT, SESSION],
+    get(S + "/events", response={"events": [evt1]}),
+    go=[AGENT, SESSION, {"Types": []}], ts=[AGENT, SESSION, {"types": []}], kwargs={"types": []},
+    title="ListEvents omits an empty type filter", result=[expect1],
+    normalize=dict.fromkeys(("ts", "go", "py"), "events"))
+add("ListAllEvents", [AGENT, SESSION],
+    get(S + "/events", query={"limit": 500}, response={"events": [evt1], "has_more": False}),
+    go=[AGENT, SESSION, {}], title="ListAllEvents first page is terminal without a cursor",
+    result=[expect1], normalize=dict.fromkeys(("ts", "go", "py"), "events"))
+add("ListAllEvents", [AGENT, SESSION],
+    [get(S + "/events", query={"cursor": "previous", "limit": 1}, response={"events": [evt1], "has_more": True, "next_cursor": "next"}),
+     get(S + "/events", query={"cursor": "next", "limit": 1}, response={"events": [evt1], "has_more": True, "next_cursor": "previous"})],
+    go=[AGENT, SESSION, {"Cursor": "previous", "PageSize": 1}],
+    ts=[AGENT, SESSION, {"cursor": "previous", "pageSize": 1}],
+    kwargs={"cursor": "previous", "page_size": 1}, title="ListAllEvents stops on a cursor cycle",
+    result=[expect1], normalize=dict.fromkeys(("ts", "go", "py"), "events"))
 add("ListAllEvents", [AGENT, SESSION],
     [get(S + "/events", query={"after": 0, "limit": 1}, response={"events": [evt1]}),
      get(S + "/events", query={"after": 1, "limit": 1}, response={"events": [evt1]})],
