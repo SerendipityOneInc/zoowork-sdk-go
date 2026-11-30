@@ -4,7 +4,7 @@ Go client for the [ZooWork Managed Agents API](https://zoowork.ai/docs/). Requir
 
 ## Install
 
-After a version is tagged, run this from your Go module:
+Run this from your Go module:
 
 ```bash
 go get github.com/SerendipityOneInc/zoowork-sdk-go
