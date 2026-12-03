@@ -33,8 +33,9 @@ Run [the quickstart](examples/quickstart) with `go run ./examples/quickstart`. I
 - On a successful `PostEvents`, check each receipt's `accepted` flag. Save a streamed event's cursor only after you process it. Use that cursor to resume, and stop at the desired `run.finished` event. `ListAllEvents` walks durable history.
 - Inspect `*zoowork.Error` with `errors.As`. `Type` and `Code` retain the server's exact error labels. `Retryable` describes the HTTP failure class. Writes require your own retry decision and a stable idempotency key where the API supports it.
 - Vault management requires a Platform key and Vault availability on the account. Root Environment administration exposes the legacy Work-key API. Deprecated workspace file endpoints remain available where the deployment supports them.
+- Channel methods (`ListChannels`, `AddChannel`, guided setup and the Feishu helpers) are deprecated. Messages on hosted chat channels do not pass through your backend. Connect the chat platform from your backend and create ordinary Sessions instead. See [Sessions from a chat platform](https://zoowork.ai/docs/build/sessions#chat-platforms).
 
-The SDK also covers Agent Build, sharing and installation, revision inspection, Session model settings, Skills, Channels, system prompts, approvals, custom tools, artifacts, schedules, sandbox files and execution, database views, usage, balance, run output, webhooks and Vault. Use `go doc github.com/SerendipityOneInc/zoowork-sdk-go.Client` to inspect the installed client.
+The SDK also covers Agent Build, sharing and installation, revision inspection, Session model settings, Skills, system prompts, approvals, custom tools, artifacts, schedules, sandbox files and execution, database views, usage, balance, run output, webhooks and Vault. Use `go doc github.com/SerendipityOneInc/zoowork-sdk-go.Client` to inspect the installed client.
 
 ## Verify or release
 
