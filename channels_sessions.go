@@ -247,7 +247,10 @@ func (c *Client) ListSessionPage(ctx context.Context, agentID string, options Se
 		"include_surfaces": options.IncludeSurfaces,
 		"runtime_modes":    options.RuntimeModes,
 	} {
-		if values != nil {
+		// An empty list is omitted. The server rejects empty surface and runtime filters, and an
+		// empty channel filter would exclude Sessions without a channel. Pass []string{""} to send
+		// an explicit empty channel value.
+		if len(values) > 0 {
 			query.Set(name, strings.Join(values, ","))
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -116,7 +117,7 @@ func TestVaultSessionValidationAndCursorBooleans(t *testing.T) {
 		case http.MethodGet:
 			q := r.URL.Query()
 			if q.Get("cursor") != "sls1:0" || q.Get("include_archived") != "false" ||
-				q.Get("include_deleted") != "false" || !q.Has("exclude_channels") || q.Get("include_surfaces") != "api,chat" ||
+				q.Get("include_deleted") != "false" || q.Has("exclude_channels") || q.Get("include_surfaces") != "api,chat" ||
 				q.Has("runtime_modes") {
 				t.Errorf("cursor query = %v", q)
 			}
@@ -257,5 +258,34 @@ func TestUploadFileChunkDigestAndCleanup(t *testing.T) {
 				t.Fatalf("success = %+v, %v, calls = %d", result, err, calls.Load())
 			}
 		})
+	}
+}
+
+func TestSessionPageOmitsEmptyFilterLists(t *testing.T) {
+	var queries []url.Values
+	client := newResourceTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		_, _ = io.WriteString(w, `{}`)
+	})
+	calls := []SessionListOptions{
+		{},
+		{
+			IncludeArchived: new(false), IncludeDeleted: new(false),
+			ExcludeChannels: []string{}, IncludeSurfaces: []string{}, RuntimeModes: []string{},
+		},
+		{ExcludeChannels: []string{""}},
+	}
+	for _, options := range calls {
+		if _, err := client.ListSessionPage(t.Context(), "agt_1", options); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []url.Values{
+		{"cursor": {"sls1:0"}},
+		{"cursor": {"sls1:0"}, "include_archived": {"false"}, "include_deleted": {"false"}},
+		{"cursor": {"sls1:0"}, "exclude_channels": {""}},
+	}
+	if !reflect.DeepEqual(queries, want) {
+		t.Fatalf("queries = %v, want %v", queries, want)
 	}
 }
