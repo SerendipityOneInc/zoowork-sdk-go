@@ -20,21 +20,37 @@ type ChannelWaitOptions struct {
 }
 
 // ListChannels returns the Agent's visible chat platform bindings.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) ListChannels(ctx context.Context, agentID string) ([]Object, error) {
 	return c.getObjects(ctx, agentPath(agentID)+"/channels", nil, "channels")
 }
 
 // AddChannel binds a chat platform using supplied configuration.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) AddChannel(ctx context.Context, agentID string, input Object) (Object, error) {
 	return c.object(ctx, http.MethodPost, agentPath(agentID)+"/channels", nil, objectOrEmpty(input))
 }
 
 // UpdateChannel changes the mutable fields of a chat platform binding.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) UpdateChannel(ctx context.Context, agentID, platform string, input Object) (Object, error) {
 	return c.object(ctx, http.MethodPost, channelPath(agentID, platform)+"/update", nil, objectOrEmpty(input))
 }
 
 // RemoveChannel unbinds a chat platform account. Nil uses the default account.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) RemoveChannel(ctx context.Context, agentID, platform string, account *string) error {
 	selected := "default"
 	if account != nil {
@@ -44,22 +60,38 @@ func (c *Client) RemoveChannel(ctx context.Context, agentID, platform string, ac
 }
 
 // StartChannelSetup starts guided registration for Feishu/Lark, WeCom or WeChat.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) StartChannelSetup(ctx context.Context, agentID, platform string, input Object) (Object, error) {
 	return c.object(ctx, http.MethodPost, channelPath(agentID, platform)+"/setup", nil, objectOrEmpty(input))
 }
 
 // PollChannelSetup reads one setup result.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) PollChannelSetup(ctx context.Context, agentID, platform, sessionID string) (Object, error) {
 	return c.object(ctx, http.MethodGet, channelPath(agentID, platform)+"/poll", url.Values{"session_id": {sessionID}}, nil)
 }
 
 // CancelChannelSetup abandons the registration session.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) CancelChannelSetup(ctx context.Context, agentID, platform, sessionID string) error {
 	return c.json(ctx, http.MethodPost, channelPath(agentID, platform)+"/setup/cancel",
 		url.Values{"session_id": {sessionID}}, nil, nil, nil)
 }
 
 // WaitForChannelSetup polls until a terminal result. The server controls pacing when it supplies a poll interval.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) WaitForChannelSetup(ctx context.Context, agentID, platform, sessionID string, options ChannelWaitOptions) (Object, error) {
 	timeout := options.Timeout
 	if timeout == 0 {
@@ -114,21 +146,37 @@ func channelPath(agentID, platform string) string {
 }
 
 // StartFeishuSetup is the Feishu-specific form of StartChannelSetup.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) StartFeishuSetup(ctx context.Context, agentID string, input Object) (Object, error) {
 	return c.StartChannelSetup(ctx, agentID, "feishu", input)
 }
 
 // PollFeishuSetup is the Feishu-specific form of PollChannelSetup.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) PollFeishuSetup(ctx context.Context, agentID, sessionID string) (Object, error) {
 	return c.PollChannelSetup(ctx, agentID, "feishu", sessionID)
 }
 
 // CancelFeishuSetup is the Feishu-specific form of CancelChannelSetup.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) CancelFeishuSetup(ctx context.Context, agentID, sessionID string) error {
 	return c.CancelChannelSetup(ctx, agentID, "feishu", sessionID)
 }
 
 // WaitForFeishuSetup is the Feishu-specific form of WaitForChannelSetup.
+//
+// Deprecated: Messages on hosted chat channels do not pass through your backend.
+// Connect the chat platform from your backend and create Sessions with
+// CreateSession instead. See https://zoowork.ai/docs/en/build/sessions#chat-platforms.
 func (c *Client) WaitForFeishuSetup(ctx context.Context, agentID, sessionID string, options ChannelWaitOptions) (Object, error) {
 	return c.WaitForChannelSetup(ctx, agentID, "feishu", sessionID, options)
 }
