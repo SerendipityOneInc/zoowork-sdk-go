@@ -124,7 +124,8 @@ func (c *Client) DeleteSkill(ctx context.Context, skillID string) error {
 	return c.json(ctx, http.MethodDelete, "/skills/"+pathSegment(skillID), nil, nil, nil, nil)
 }
 
-// ListArtifacts returns the matching Artifact page and its metadata.
+// ListArtifacts returns an Artifact library page. The Agent adds library files
+// with deliver_files (artifact_publish on legacy deployments).
 func (c *Client) ListArtifacts(ctx context.Context, agentID string, options ArtifactListOptions) (Object, error) {
 	query, err := c.ownershipSelectors(ctx, agentID)
 	if err != nil {

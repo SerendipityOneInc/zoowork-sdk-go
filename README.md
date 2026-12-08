@@ -35,7 +35,28 @@ Run [the quickstart](examples/quickstart) with `go run ./examples/quickstart`. I
 - Vault management requires a Platform key and Vault availability on the account. Root Environment administration exposes the legacy Work-key API. Deprecated workspace file endpoints remain available where the deployment supports them.
 - Channel methods (`ListChannels`, `AddChannel`, guided setup and the Feishu helpers) are deprecated. Messages on hosted chat channels do not pass through your backend. Connect the chat platform from your backend and create ordinary Sessions instead. See [Sessions from a chat platform](https://zoowork.ai/docs/en/build/sessions#chat-platforms).
 
-The SDK also covers Agent Build, sharing and installation, revision inspection, Session model settings, Skills, system prompts, approvals, custom tools, artifacts, schedules, sandbox files and execution, database views, usage, balance, run output, webhooks and Vault. Use `go doc github.com/SerendipityOneInc/zoowork-sdk-go.Client` to inspect the installed client.
+The SDK also covers Agent Build, sharing and installation, revision inspection, Session model settings, Skills, system prompts, approvals, custom tools, artifacts, conversation attachments, schedules, sandbox files and execution, database views, usage, balance, run output, webhooks and Vault. Use `go doc github.com/SerendipityOneInc/zoowork-sdk-go.Client` to inspect the installed client.
+
+## Files the Agent delivered to a Session
+
+The Agent delivers files with `deliver_files` (`artifact_publish` for the Artifact library on
+legacy deployments). Start with `GetRunOutput`. Use `conversation_attachment_id` for Session-only
+files and files forwarded from another Agent. If it is absent and `artifact_id` contains an
+`art_…` ID, call `DownloadArtifact` and fetch the returned URL without the API key. Skip entries
+with neither ID.
+
+If you start from events, use an `attachment.created` event ID followed by `:0` only for an
+event-derived attachment visible to the receiving Session. The event list can include
+`deliveryIntent: "session_result"` or `"none"` entries that the conversation attachment routes
+cannot read. For ordinary shared files that were not forwarded, the timeline normally carries an
+`art_…` ID. Read those files through the Artifact library.
+
+`ReadConversationAttachment` reads the bytes and `StreamConversationAttachment` returns an
+`io.ReadCloser` that the caller must close. Both try the download URL first and fetch it without
+the API key. If the server responds with `409 attachment_stream_required`, they read the bytes
+through the API. `GetConversationAttachmentURL` returns download metadata with a bearer URL.
+Anyone holding the valid URL can read the file. The method returns a `*zoowork.Error` with that
+status and type when the attachment requires streaming.
 
 ## Verify or release
 

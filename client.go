@@ -41,6 +41,8 @@ type Client struct {
 	baseURL    string
 	bearer     string
 	httpClient *http.Client
+	// storageClient fetches download URLs and clears Referer on redirects.
+	storageClient *http.Client
 
 	ownershipMu      sync.Mutex
 	ownershipByAgent map[string]url.Values
@@ -79,6 +81,20 @@ func NewClient(cfg Config) (*Client, error) {
 	if httpClient == nil {
 		httpClient = http.DefaultClient
 	}
+	storageClient := *httpClient
+	checkRedirect := httpClient.CheckRedirect
+	storageClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		// net/http creates Referer from the previous URL before calling CheckRedirect.
+		req.Header.Del("Referer")
+		if checkRedirect != nil {
+			defer req.Header.Del("Referer")
+			return checkRedirect(req, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
 	if httpClient.CheckRedirect == nil {
 		configured := *httpClient
 		configured.CheckRedirect = func(*http.Request, []*http.Request) error {
@@ -88,7 +104,7 @@ func NewClient(cfg Config) (*Client, error) {
 	}
 	return &Client{
 		baseURL: strings.TrimRight(base, "/"), bearer: key,
-		httpClient: httpClient, ownershipByAgent: make(map[string]url.Values),
+		httpClient: httpClient, storageClient: &storageClient, ownershipByAgent: make(map[string]url.Values),
 	}, nil
 }
 

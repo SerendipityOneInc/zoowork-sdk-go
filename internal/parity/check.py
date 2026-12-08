@@ -161,10 +161,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             assert expected is not None, f"unexpected {self.command} {target.path}"
             assert self.command == expected.method, (expected.method, self.command)
-            assert target.path == "/service/v1" + expected.path, (expected.path, target.path)
+            prefix = "" if expected.external else "/service/v1"
+            assert target.path == prefix + expected.path, (expected.path, target.path)
             query = parse_qs(target.query, keep_blank_values=True)
             assert query == url_values(expected.query), (url_values(expected.query), query)
-            assert self.headers.get("Authorization") == "Bearer parity-offline-key"
+            authorization = None if expected.external else "Bearer parity-offline-key"
+            assert self.headers.get("Authorization") == authorization, self.headers.get("Authorization")
             for name in ("Idempotency-Key", "If-Match"):
                 assert self.headers.get(name) == expected.headers.get(name), (name, expected.headers, self.headers.get(name))
             for name, value in expected.headers.items():
@@ -188,7 +190,8 @@ class Handler(BaseHTTPRequestHandler):
         elif isinstance(result, bytes):
             body = result
         else:
-            body = json.dumps(result).encode()
+            origin = f"http://127.0.0.1:{self.server.server_port}"
+            body = json.dumps(result).replace("__GATEWAY__", origin).encode()
         self.send_response(status)
         self.send_header("Content-Type", "text/event-stream" if stream else
                          "application/octet-stream" if isinstance(result, bytes) else "application/json")

@@ -14,6 +14,7 @@ HTTP client cleanup is covered by the respective SDK's own tests.
 | Sessions and events | History, listing filters, opaque and legacy cursors, receipt acceptance, SSE envelopes, replay and helper extraction |
 | Session model settings | Model reads, optimistic version preconditions, model and thinking selection, omission and explicit null |
 | Artifacts and sandbox | Ownership-scoped metadata and download URLs, workspace file bytes, schedules, wake, exec and checksum-verified uploads |
+| Conversation attachments | Download URLs, keyless signed-URL reads, the isolated-Session content route, byte streams and the isolation error |
 | Developer tools | Database, usage and balance, run output, approvals, custom tools, webhook endpoints and delivery operations |
 | Vault | Management, credential revisions, binding revocation and offboarding, beta and health handling |
 | Incoming webhooks and wire errors | Shared signature vectors, payload validation, event type and attribution helpers, unknown fields and stable server codes |
