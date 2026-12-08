@@ -41,6 +41,9 @@ type Client struct {
 	baseURL    string
 	bearer     string
 	httpClient *http.Client
+	// storageClient fetches signed storage URLs, which carry their own authorization. It keeps
+	// the caller's redirect policy; only API requests refuse redirects.
+	storageClient *http.Client
 
 	ownershipMu      sync.Mutex
 	ownershipByAgent map[string]url.Values
@@ -79,6 +82,7 @@ func NewClient(cfg Config) (*Client, error) {
 	if httpClient == nil {
 		httpClient = http.DefaultClient
 	}
+	storageClient := httpClient
 	if httpClient.CheckRedirect == nil {
 		configured := *httpClient
 		configured.CheckRedirect = func(*http.Request, []*http.Request) error {
@@ -88,7 +92,7 @@ func NewClient(cfg Config) (*Client, error) {
 	}
 	return &Client{
 		baseURL: strings.TrimRight(base, "/"), bearer: key,
-		httpClient: httpClient, ownershipByAgent: make(map[string]url.Values),
+		httpClient: httpClient, storageClient: storageClient, ownershipByAgent: make(map[string]url.Values),
 	}, nil
 }
 

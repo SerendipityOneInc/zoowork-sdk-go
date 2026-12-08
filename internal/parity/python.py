@@ -72,6 +72,8 @@ async def main():
                     result = getattr(result, after)()
                 if isinstance(result, AsyncIterator):
                     result = [item async for item in result]
+                    if result and all(isinstance(item, bytes) for item in result):
+                        result = b"".join(result)
                 reply = {"result": result}
             except zoowork.WebhookSignatureError as error:
                 reply = {"error": str(error), "webhook_error": error.code}

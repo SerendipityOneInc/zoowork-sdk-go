@@ -47,6 +47,7 @@ for await (const line of lines) {
     } else {
       result = await result
     }
+    if (result instanceof ReadableStream) result = new Uint8Array(await new Response(result).arrayBuffer())
     if (result instanceof Uint8Array) result = Buffer.from(result).toString('base64')
     console.log(JSON.stringify({ result: result ?? null }))
   } catch (error) {

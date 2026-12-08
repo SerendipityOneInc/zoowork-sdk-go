@@ -30,6 +30,8 @@ class Request:
     headers: dict = field(default_factory=dict)
     response: object = field(default_factory=lambda: ROW)
     status: int = 200
+    # A signed storage URL: the path is absolute, and the API key must not be sent.
+    external: bool = False
 
 
 @dataclass
@@ -362,6 +364,29 @@ opts("GetUsage", [], get("/usage", query=usage), usage,
 add("GetBalance", [], get("/balance"))
 opts("GetRunOutput", [AGENT, SESSION, "run_one"], get(S + "/runs/run_one/output", query={"cursor": "opaque/+", "limit": 1}),
      {"cursor": "opaque/+", "limit": 1})
+# Conversation attachments: a signed URL fetched without the key, or the content route for an
+# isolated Session. "__GATEWAY__" in a response is the loopback server's own origin.
+attachment = A + "/conversations/" + SESSION + "/attachments/evt_one%3A0"
+attachment_args = [AGENT, SESSION, "evt_one:0"]
+attachment_file = b"\r\n\x00\xff"
+stream_required = {"error": {"type": "attachment_stream_required", "message": "stream it"}}
+attachment_modes = {
+    "URL": [get(attachment + "/download", response={"url": "__GATEWAY__/storage/evt_one"}),
+            Request("GET", "/storage/evt_one", response=attachment_file, external=True)],
+    "isolated": [get(attachment + "/download", status=409, response=stream_required),
+                 get(attachment + "/content", response=attachment_file)],
+}
+for method in ("ReadConversationAttachment", "StreamConversationAttachment"):
+    for mode, requests in attachment_modes.items():
+        add(method, attachment_args, requests, title=f"{method} {mode}",
+            result=base64.b64encode(attachment_file).decode())
+add("GetConversationAttachmentURL", attachment_args,
+    get(attachment + "/download", response={"url": "https://storage.test/evt_one", **MARKER}),
+    ts_method="getConversationAttachmentUrl", result={"url": "https://storage.test/evt_one", **MARKER})
+add("GetConversationAttachmentURL", attachment_args,
+    get(attachment + "/download", status=409, response=stream_required),
+    ts_method="getConversationAttachmentUrl", title="GetConversationAttachmentURL isolated", error=True,
+    result={"status": 409, "type": "attachment_stream_required", "code": "", "retryable": False, "request_id": ""})
 for name, plural, path, item in (
     ("Approval", "Approvals", "/approvals", "approval_one"),
     ("CustomToolCall", "CustomToolCalls", "/custom_tool_calls", "call_one"),

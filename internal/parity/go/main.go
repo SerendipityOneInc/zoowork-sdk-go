@@ -23,6 +23,7 @@ type call struct {
 }
 
 var readerType = reflect.TypeFor[io.Reader]()
+var readCloserType = reflect.TypeFor[io.ReadCloser]()
 var errorType = reflect.TypeFor[error]()
 var sessionEventType = reflect.TypeFor[zoowork.SessionEvent]()
 
@@ -178,6 +179,14 @@ func invoke(ctx context.Context, client *zoowork.Client, input call) (any, error
 				return nil, iterationError
 			}
 			result = items
+		case value.Type().Implements(readCloserType) && !value.IsNil():
+			body := value.Interface().(io.ReadCloser)
+			data, err := io.ReadAll(body)
+			body.Close()
+			if err != nil {
+				return nil, err
+			}
+			result = data
 		default:
 			result = value.Interface()
 		}
