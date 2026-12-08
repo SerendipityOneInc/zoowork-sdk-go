@@ -218,9 +218,9 @@ sessions = {"sessions": [ROW], "next_cursor": "sls_v++ 2", "includes_deleted": T
 add("ListSessionPage", [AGENT],
     get(A + "/sessions", query={"cursor": "sls1:0", "exclude_channels": "", "include_surfaces": "api,web",
                                "include_archived": "false", "include_deleted": "false"}, response=sessions),
-    go=[AGENT, {"ExcludeChannels": [], "IncludeSurfaces": ["api", "web"], "IncludeArchived": False, "IncludeDeleted": False}],
-    ts=[AGENT, {"excludeChannels": [], "includeSurfaces": ["api", "web"], "includeArchived": False, "includeDeleted": False}],
-    kwargs={"exclude_channels": [], "include_surfaces": ["api", "web"], "include_archived": False, "include_deleted": False},
+    go=[AGENT, {"ExcludeChannels": [""], "IncludeSurfaces": ["api", "web"], "IncludeArchived": False, "IncludeDeleted": False}],
+    ts=[AGENT, {"excludeChannels": [""], "includeSurfaces": ["api", "web"], "includeArchived": False, "includeDeleted": False}],
+    kwargs={"exclude_channels": [""], "include_surfaces": ["api", "web"], "include_archived": False, "include_deleted": False},
     result=sessions)
 add("ListSessionPage", [AGENT], get(A + "/sessions", query={"cursor": "sls1:0"}, response={"sessions": []}),
     go=[AGENT, {}], result={"sessions": [], "next_cursor": None},
@@ -364,6 +364,20 @@ opts("GetUsage", [], get("/usage", query=usage), usage,
 add("GetBalance", [], get("/balance"))
 opts("GetRunOutput", [AGENT, SESSION, "run_one"], get(S + "/runs/run_one/output", query={"cursor": "opaque/+", "limit": 1}),
      {"cursor": "opaque/+", "limit": 1})
+run_output_file = {"name": "report.pdf", "content_type": "application/pdf", "size": 4}
+run_output = {
+    "run": {"run_id": "run_one"},
+    "items": [{"seq": 1, "kind": "attachment", "source": "tool", "artifacts": [
+        dict(run_output_file, artifact_id=None, conversation_attachment_id="evt_one:0", **MARKER),
+        dict(run_output_file, artifact_id="art_legacy"),
+    ]}],
+    "has_more": False,
+    "next_cursor": None,
+    "output_complete": True,
+}
+opts("GetRunOutput", [AGENT, SESSION, "run_one"],
+     get(S + "/runs/run_one/output", response=run_output), {},
+     title="GetRunOutput attachment identities", result=run_output)
 # Conversation attachments: a signed URL fetched without the key, or the content route for an
 # isolated Session. "__GATEWAY__" in a response is the loopback server's own origin.
 attachment = A + "/conversations/" + SESSION + "/attachments/evt_one%3A0"
@@ -380,6 +394,12 @@ for method in ("ReadConversationAttachment", "StreamConversationAttachment"):
     for mode, requests in attachment_modes.items():
         add(method, attachment_args, requests, title=f"{method} {mode}",
             result=base64.b64encode(attachment_file).decode())
+    # The body is fetched only for the documented isolation error.
+    add(method, attachment_args,
+        get(attachment + "/download", status=409,
+            response={"error": {"type": "artifact_not_ready", "message": "still preparing"}}),
+        title=f"{method} artifact not ready", error=True,
+        result={"status": 409, "type": "artifact_not_ready", "code": "", "retryable": False, "request_id": ""})
 add("GetConversationAttachmentURL", attachment_args,
     get(attachment + "/download", response={"url": "https://storage.test/evt_one", **MARKER}),
     ts_method="getConversationAttachmentUrl", result={"url": "https://storage.test/evt_one", **MARKER})

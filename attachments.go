@@ -8,10 +8,8 @@ import (
 	"net/url"
 )
 
-// Conversation attachments are files the Agent delivered to a Session, such as deliver_files
-// output and generated media. attachmentID is the attachment.created event ID followed by ":0",
-// or the conversation_attachment_id of a GetRunOutput artifact. A Session-visibility delivery
-// has a null artifact_id in run output, so the Artifact methods cannot read it.
+// attachmentID is the attachment.created event ID followed by ":0", or the
+// conversation_attachment_id of a GetRunOutput artifact.
 
 func conversationAttachmentPath(agentID, sessionID, attachmentID string) string {
 	return agentPath(agentID) + "/conversations/" + pathSegment(sessionID) + "/attachments/" + pathSegment(attachmentID)
@@ -37,10 +35,8 @@ func (c *Client) GetConversationAttachmentURL(ctx context.Context, agentID, sess
 	return result, nil
 }
 
-// ReadConversationAttachment reads one conversation attachment's bytes. It works for every
-// attachment: it downloads through a short-lived URL, and where the server hands out no URL (a
-// Session created with isolation "session", or a file delivered only to its Session), it reads
-// the file through the API instead.
+// ReadConversationAttachment reads an authorized conversation attachment. It uses the short-lived
+// URL when available and reads from the API on 409 attachment_stream_required.
 func (c *Client) ReadConversationAttachment(ctx context.Context, agentID, sessionID, attachmentID string) ([]byte, error) {
 	body, err := c.StreamConversationAttachment(ctx, agentID, sessionID, attachmentID)
 	if err != nil {

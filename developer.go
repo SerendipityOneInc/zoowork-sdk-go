@@ -11,7 +11,7 @@ import (
 // GetWorkspaceFile reads file metadata or directory entries.
 //
 // Deprecated: The hosted service does not enable the workspace Files routes.
-// Ask the Agent to publish an Artifact to retrieve files.
+// Ask the Agent to deliver the file with deliver_files (artifact_publish on legacy deployments).
 func (c *Client) GetWorkspaceFile(ctx context.Context, agentID, path string, showHidden *bool) (Object, error) {
 	query, err := c.workspaceFileQuery(ctx, agentID, path, "showHidden", showHidden)
 	if err != nil {
@@ -31,7 +31,7 @@ func (c *Client) WriteWorkspaceFile(ctx context.Context, agentID, path, content 
 // GetWorkspaceFileContent returns the file's original bytes.
 //
 // Deprecated: The hosted service does not enable the workspace Files routes.
-// Ask the Agent to publish an Artifact to retrieve files.
+// Ask the Agent to deliver the file with deliver_files (artifact_publish on legacy deployments).
 func (c *Client) GetWorkspaceFileContent(ctx context.Context, agentID, path string, download *bool) ([]byte, error) {
 	query, err := c.workspaceFileQuery(ctx, agentID, path, "download", download)
 	if err != nil {
@@ -79,7 +79,23 @@ func (c *Client) GetBalance(ctx context.Context) (Object, error) {
 	return c.object(ctx, http.MethodGet, "/balance", nil, nil)
 }
 
+// RunOutputArtifact is the wire shape of an attachment in one run output item.
+type RunOutputArtifact struct {
+	// ArtifactID is null for Session-only files or files forwarded from another Agent.
+	// Use ConversationAttachmentID to read those files.
+	ArtifactID *string `json:"artifact_id"`
+	// Use ConversationAttachmentID with the Session attachment API when present.
+	ConversationAttachmentID *string `json:"conversation_attachment_id,omitempty"`
+	Name                     string  `json:"name"`
+	ContentType              string  `json:"content_type"`
+	Size                     int64   `json:"size"`
+}
+
 // GetRunOutput reads durable output for a run. The query accepts cursor and limit.
+// Each attachment in items[].artifacts may have a conversation_attachment_id for
+// use with the conversation attachment methods. The file-library artifact_id is
+// null for Session-only files or files forwarded from another Agent.
+// See RunOutputArtifact for the individual attachment fields.
 func (c *Client) GetRunOutput(ctx context.Context, agentID, sessionID, runID string, query url.Values) (Object, error) {
 	return c.object(ctx, http.MethodGet, sessionPath(agentID, sessionID)+"/runs/"+pathSegment(runID)+"/output", query, nil)
 }

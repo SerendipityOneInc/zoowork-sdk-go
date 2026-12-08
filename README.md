@@ -35,9 +35,21 @@ Run [the quickstart](examples/quickstart) with `go run ./examples/quickstart`. I
 - Vault management requires a Platform key and Vault availability on the account. Root Environment administration exposes the legacy Work-key API. Deprecated workspace file endpoints remain available where the deployment supports them.
 - Channel methods (`ListChannels`, `AddChannel`, guided setup and the Feishu helpers) are deprecated. Messages on hosted chat channels do not pass through your backend. Connect the chat platform from your backend and create ordinary Sessions instead. See [Sessions from a chat platform](https://zoowork.ai/docs/en/build/sessions#chat-platforms).
 
-- Read a file the Agent delivered to a Session with `ReadConversationAttachment`, passing the `attachment.created` event ID followed by `:0`, or a run output artifact's `conversation_attachment_id`. It works for every attachment: it downloads through a short-lived URL without sending your API key to the storage host, and where there is no URL (a Session created with isolation `session`, or a file delivered only to its Session), it reads the file through the API. `StreamConversationAttachment` returns the body as an `io.ReadCloser` for large files; close it. `GetConversationAttachmentURL` returns only the URL, for example to hand to a browser. The URL is a bearer credential. Where there is no URL, it returns a 409 `*zoowork.Error` whose `Type` is `attachment_stream_required`.
-
 The SDK also covers Agent Build, sharing and installation, revision inspection, Session model settings, Skills, system prompts, approvals, custom tools, artifacts, conversation attachments, schedules, sandbox files and execution, database views, usage, balance, run output, webhooks and Vault. Use `go doc github.com/SerendipityOneInc/zoowork-sdk-go.Client` to inspect the installed client.
+
+## Files the Agent delivered to a Session
+
+The Agent delivers files with `deliver_files` (`artifact_publish` for the Artifact library on
+legacy deployments). Files attached to a Session appear as `attachment.created` events. Pass the
+event ID followed by `:0`, or the `conversation_attachment_id` from `GetRunOutput`, to the
+conversation attachment methods. Use the conversation attachment ID when `artifact_id` is null
+for a Session-only file or a file forwarded from another Agent.
+
+`ReadConversationAttachment` reads the bytes and `StreamConversationAttachment` returns an
+`io.ReadCloser` that the caller must close. Both try the download URL first and fetch it without
+the API key. If the server responds with `409 attachment_stream_required`, they read the bytes
+through the API. `GetConversationAttachmentURL` returns the download metadata with a short-lived
+`url` and returns a `*zoowork.Error` with that status and type when the attachment requires streaming.
 
 ## Verify or release
 

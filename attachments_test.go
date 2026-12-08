@@ -3,10 +3,12 @@ package zoowork
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -118,14 +120,14 @@ func TestStreamConversationAttachmentReturnsBodyInBothModes(t *testing.T) {
 }
 
 func TestConversationAttachmentOtherErrorsDoNotFallBack(t *testing.T) {
-	for _, reply := range []attachmentReply{
-		{status: http.StatusNotFound, json: `{"error":{"type":"attachment_not_found","message":"synthetic"}}`},
-		{status: http.StatusConflict, json: `{"error":{"type":"artifact_not_ready","message":"synthetic"}}`},
+	for kind, reply := range map[string]attachmentReply{
+		"attachment_not_found": {status: http.StatusNotFound, json: `{"error":{"type":"attachment_not_found","message":"synthetic"}}`},
+		"artifact_not_ready":   {status: http.StatusConflict, json: `{"error":{"type":"artifact_not_ready","message":"synthetic"}}`},
 	} {
 		client, calls := attachmentServer(t, map[string]attachmentReply{attachmentRoute + "/download": reply})
 		_, err := client.ReadConversationAttachment(t.Context(), "agent-1", "session-1", "event-1:0")
 		var apiError *Error
-		if !errors.As(err, &apiError) || apiError.Status != reply.status {
+		if !errors.As(err, &apiError) || apiError.Status != reply.status || apiError.Type != kind || apiError.Message != "synthetic" {
 			t.Fatalf("error = %v", err)
 		}
 		if got := calls(); len(got) != 1 {
@@ -214,5 +216,56 @@ func TestConversationAttachmentStorageErrorOmitsSignature(t *testing.T) {
 	client, _ = attachmentServer(t, map[string]attachmentReply{})
 	if _, err := client.storageBody(ctx, closed.URL+"/signed?signature=secret"); !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "secret") {
 		t.Fatalf("canceled error = %v", err)
+	}
+}
+
+func TestConversationAttachmentEncodesEachPathSegment(t *testing.T) {
+	const route = "/service/v1/agents/agent%20%2B/conversations/session%20%2B/attachments/event%20%2B%3A0"
+	client, calls := attachmentServer(t, map[string]attachmentReply{
+		route + "/download": streamRequired,
+		route + "/content":  {file: attachmentFile},
+	})
+	data, err := client.ReadConversationAttachment(t.Context(), "agent +", "session +", "event +:0")
+	if err != nil || !bytes.Equal(data, attachmentFile) {
+		t.Fatalf("read = %d bytes, %v", len(data), err)
+	}
+	want := []attachmentCall{{route + "/download", "Bearer fixture-key"}, {route + "/content", "Bearer fixture-key"}}
+	if got := calls(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls = %+v, want %+v", got, want)
+	}
+}
+
+func TestRunOutputPreservesConversationAttachmentIDs(t *testing.T) {
+	const route = "/service/v1/agents/agent-1/sessions/session-1/runs/run-1/output"
+	client, _ := attachmentServer(t, map[string]attachmentReply{
+		route: {json: `{"run":{"run_id":"run-1"},"items":[{"artifacts":[{"artifact_id":null,"conversation_attachment_id":"event-1:0","future_field":true},{"artifact_id":"art_legacy"}]}]}`},
+	})
+	output, err := client.GetRunOutput(t.Context(), "agent-1", "session-1", "run-1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Object{
+		"run": map[string]any{"run_id": "run-1"},
+		"items": []any{map[string]any{"artifacts": []any{
+			map[string]any{"artifact_id": nil, "conversation_attachment_id": "event-1:0", "future_field": true},
+			map[string]any{"artifact_id": "art_legacy"},
+		}}},
+	}
+	if !reflect.DeepEqual(output, want) {
+		t.Fatalf("output = %+v, want %+v", output, want)
+	}
+}
+
+func TestRunOutputArtifactModelsNullAndOmittedIDs(t *testing.T) {
+	var files []RunOutputArtifact
+	err := json.Unmarshal([]byte(`[{"artifact_id":null,"conversation_attachment_id":"event-1:0"},{"artifact_id":"art_legacy"}]`), &files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files[0].ArtifactID != nil || files[0].ConversationAttachmentID == nil || *files[0].ConversationAttachmentID != "event-1:0" {
+		t.Fatalf("Session attachment = %+v", files[0])
+	}
+	if files[1].ArtifactID == nil || *files[1].ArtifactID != "art_legacy" || files[1].ConversationAttachmentID != nil {
+		t.Fatalf("legacy attachment = %+v", files[1])
 	}
 }
