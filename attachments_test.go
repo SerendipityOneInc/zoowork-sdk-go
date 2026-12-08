@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const attachmentRoute = "/service/v1/agents/agent-1/conversations/session-1/attachments/event-1%3A0"
@@ -175,10 +178,13 @@ func TestGetConversationAttachmentURL(t *testing.T) {
 	}
 }
 
-func TestConversationAttachmentStorageRedirectCarriesNoKey(t *testing.T) {
-	var secondHop string
+func TestConversationAttachmentStorageRedirectOmitsCredentials(t *testing.T) {
 	final := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		secondHop = r.Header.Get("Authorization") + "|"
+		for _, header := range []string{"Authorization", "Referer"} {
+			if r.Header.Get(header) != "" {
+				t.Errorf("redirected storage request carried %s", header)
+			}
+		}
 		_, _ = w.Write(attachmentFile)
 	}))
 	t.Cleanup(final.Close)
@@ -186,36 +192,114 @@ func TestConversationAttachmentStorageRedirectCarriesNoKey(t *testing.T) {
 		if r.Header.Get("Authorization") != "" {
 			t.Errorf("storage request carried Authorization")
 		}
+		w.Header().Set("Referrer-Policy", "no-referrer")
 		http.Redirect(w, r, final.URL+"/object", http.StatusFound)
 	}))
 	t.Cleanup(redirect.Close)
 	client, _ := attachmentServer(t, map[string]attachmentReply{
-		attachmentRoute + "/download": {json: `{"url":"` + redirect.URL + `/signed?signature=secret"}`},
+		attachmentRoute + "/download": {json: `{"url":"` + redirect.URL + `/resolver/path-token?signature=query-token"}`},
 	})
 	data, err := client.ReadConversationAttachment(t.Context(), "agent-1", "session-1", "event-1:0")
 	if err != nil || !bytes.Equal(data, attachmentFile) {
 		t.Fatalf("read = %d bytes, %v", len(data), err)
 	}
-	if secondHop != "|" {
-		t.Fatalf("redirected request carried Authorization %q", secondHop)
+
+	callerPolicy := &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if req.Header.Get("Referer") != "" || len(via) != 1 {
+				t.Error("redirect policy did not receive the credential-free redirect")
+			}
+			req.Header.Set("Referer", via[0].URL.String())
+			return nil
+		},
+	}
+	client, err = NewClient(Config{APIKey: "fixture-key", HTTPClient: callerPolicy})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := client.storageBody(t.Context(), redirect.URL+"/resolver/path-token?signature=query-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer body.Close()
+	data, err = io.ReadAll(body)
+	if err != nil || !bytes.Equal(data, attachmentFile) {
+		t.Fatalf("read with caller redirect policy = %d bytes, %v", len(data), err)
 	}
 }
 
-func TestConversationAttachmentStorageErrorOmitsSignature(t *testing.T) {
+func TestConversationAttachmentStoragePreservesRedirectPolicy(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) > 10 {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		http.Redirect(w, r, r.URL.String(), http.StatusFound)
+	}))
+	t.Cleanup(server.Close)
+	signedURL := server.URL + "/resolver/path-token?signature=query-token"
+	load := func(httpClient *http.Client) error {
+		t.Helper()
+		client, err := NewClient(Config{APIKey: "fixture-key", HTTPClient: httpClient})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := client.storageBody(t.Context(), signedURL)
+		if body != nil {
+			body.Close()
+		}
+		return err
+	}
+	if err := load(nil); err == nil || requests.Load() != 10 {
+		t.Fatalf("default redirect limit gave %d requests and error %v", requests.Load(), err)
+	}
+
+	requests.Store(0)
+	blocked := errors.New("caller refused redirect")
+	err := load(&http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return blocked },
+	})
+	if !errors.Is(err, blocked) || requests.Load() != 1 {
+		t.Fatalf("caller policy gave %d requests and error %v", requests.Load(), err)
+	}
+}
+
+func TestConversationAttachmentStorageErrorOmitsURLAndPreservesCause(t *testing.T) {
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
+	signedURL := closed.URL + "/resolver/path-token?signature=query-token"
 	client, _ := attachmentServer(t, map[string]attachmentReply{
-		attachmentRoute + "/download": {json: `{"url":"` + closed.URL + `/signed?signature=secret"}`},
+		attachmentRoute + "/download": {json: `{"url":"` + signedURL + `"}`},
 	})
-	_, err := client.ReadConversationAttachment(t.Context(), "agent-1", "session-1", "event-1:0")
-	if err == nil || strings.Contains(err.Error(), "secret") || !strings.Contains(err.Error(), "/signed") {
-		t.Fatalf("error = %v", err)
+	checkRedacted := func(err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatal("expected download error")
+		}
+		if message := err.Error(); strings.Contains(message, "/resolver") ||
+			strings.Contains(message, "path-token") || strings.Contains(message, "query-token") {
+			t.Fatal("download error included the credential-bearing path or query")
+		}
 	}
+	_, err := client.ReadConversationAttachment(t.Context(), "agent-1", "session-1", "event-1:0")
+	checkRedacted(err)
+
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	client, _ = attachmentServer(t, map[string]attachmentReply{})
-	if _, err := client.storageBody(ctx, closed.URL+"/signed?signature=secret"); !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "secret") {
+	_, err = client.storageBody(ctx, signedURL)
+	checkRedacted(err)
+	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled error = %v", err)
+	}
+
+	ctx, cancel = context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, err = client.storageBody(ctx, signedURL)
+	checkRedacted(err)
+	var timeout net.Error
+	if !errors.Is(err, context.DeadlineExceeded) || !errors.As(err, &timeout) || !timeout.Timeout() {
+		t.Fatalf("deadline error = %v", err)
 	}
 }
 

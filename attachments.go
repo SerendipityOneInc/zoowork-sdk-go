@@ -5,22 +5,16 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
 )
-
-// attachmentID is the attachment.created event ID followed by ":0", or the
-// conversation_attachment_id of a GetRunOutput artifact.
 
 func conversationAttachmentPath(agentID, sessionID, attachmentID string) string {
 	return agentPath(agentID) + "/conversations/" + pathSegment(sessionID) + "/attachments/" + pathSegment(attachmentID)
 }
 
-// GetConversationAttachmentURL mints a short-lived download URL for one conversation attachment
-// and returns {"url"}, for example to hand to a browser. The URL is a bearer credential: fetch it
-// without the API key, and do not log it. There is no URL for a Session created with isolation
-// "session", or for a file delivered only to its Session: the call returns a 409 *Error whose
-// Type is attachment_stream_required. Use ReadConversationAttachment or
-// StreamConversationAttachment there.
+// GetConversationAttachmentURL returns a bearer download URL in the "url" field.
+// Anyone holding the valid URL can read the file. Fetch it without the API key and keep
+// it out of logs. On 409 attachment_stream_required, use ReadConversationAttachment or
+// StreamConversationAttachment. See ReadConversationAttachment for selecting attachmentID.
 func (c *Client) GetConversationAttachmentURL(ctx context.Context, agentID, sessionID, attachmentID string) (Object, error) {
 	result, err := c.object(ctx, http.MethodGet, conversationAttachmentPath(agentID, sessionID, attachmentID)+"/download", nil, nil)
 	if err != nil {
@@ -35,8 +29,13 @@ func (c *Client) GetConversationAttachmentURL(ctx context.Context, agentID, sess
 	return result, nil
 }
 
-// ReadConversationAttachment reads an authorized conversation attachment. It uses the short-lived
-// URL when available and reads from the API on 409 attachment_stream_required.
+// ReadConversationAttachment reads an authorized attachment through the download URL when
+// available and uses the authenticated content route on 409 attachment_stream_required.
+//
+// Pass the conversation_attachment_id from GetRunOutput. If it is absent, read files with
+// an art_ ID through the Artifact library. Use an attachment.created event ID followed by
+// ":0" only for event-derived attachments visible to the receiving Session. Events with a
+// delivery intent of session_result or none are unavailable through the attachment routes.
 func (c *Client) ReadConversationAttachment(ctx context.Context, agentID, sessionID, attachmentID string) ([]byte, error) {
 	body, err := c.StreamConversationAttachment(ctx, agentID, sessionID, attachmentID)
 	if err != nil {
@@ -65,21 +64,15 @@ func (c *Client) StreamConversationAttachment(ctx context.Context, agentID, sess
 	return c.storageBody(ctx, link["url"].(string))
 }
 
-// storageBody fetches a signed URL WITHOUT the API key: the URL carries its own authorization,
-// and the key must not leave for the storage host.
-// Errors never carry the URL's query, which holds the signature.
+// storageBody fetches the bearer URL without the API key.
 func (c *Client) storageBody(ctx context.Context, target string) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return nil, errors.New("zoowork: attachment download URL is not a valid URL")
+		return nil, &attachmentDownloadError{cause: err}
 	}
 	response, err := c.storageClient.Do(req)
 	if err != nil {
-		var urlError *url.Error
-		if errors.As(err, &urlError) {
-			return nil, &url.Error{Op: urlError.Op, URL: redactedURL(req.URL), Err: urlError.Err}
-		}
-		return nil, err
+		return nil, &attachmentDownloadError{cause: err}
 	}
 	if response.StatusCode >= 200 && response.StatusCode < 300 {
 		return response.Body, nil
@@ -89,6 +82,14 @@ func (c *Client) storageBody(ctx context.Context, target string) (io.ReadCloser,
 	return nil, responseError(response, raw)
 }
 
-func redactedURL(u *url.URL) string {
-	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String()
+// attachmentDownloadError keeps credential-bearing URLs out of error messages while
+// preserving the transport error for errors.Is and errors.As.
+type attachmentDownloadError struct {
+	cause error
 }
+
+func (e *attachmentDownloadError) Error() string {
+	return "zoowork: attachment download request failed"
+}
+
+func (e *attachmentDownloadError) Unwrap() error { return e.cause }

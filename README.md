@@ -40,16 +40,23 @@ The SDK also covers Agent Build, sharing and installation, revision inspection, 
 ## Files the Agent delivered to a Session
 
 The Agent delivers files with `deliver_files` (`artifact_publish` for the Artifact library on
-legacy deployments). Files attached to a Session appear as `attachment.created` events. Pass the
-event ID followed by `:0`, or the `conversation_attachment_id` from `GetRunOutput`, to the
-conversation attachment methods. Use the conversation attachment ID when `artifact_id` is null
-for a Session-only file or a file forwarded from another Agent.
+legacy deployments). Start with `GetRunOutput`. Use `conversation_attachment_id` for Session-only
+files and files forwarded from another Agent. If it is absent and `artifact_id` contains an
+`art_…` ID, call `DownloadArtifact` and fetch the returned URL without the API key. Skip entries
+with neither ID.
+
+If you start from events, use an `attachment.created` event ID followed by `:0` only for an
+event-derived attachment visible to the receiving Session. The event list can include
+`deliveryIntent: "session_result"` or `"none"` entries that the conversation attachment routes
+cannot read. For ordinary shared files that were not forwarded, the timeline normally carries an
+`art_…` ID. Read those files through the Artifact library.
 
 `ReadConversationAttachment` reads the bytes and `StreamConversationAttachment` returns an
 `io.ReadCloser` that the caller must close. Both try the download URL first and fetch it without
 the API key. If the server responds with `409 attachment_stream_required`, they read the bytes
-through the API. `GetConversationAttachmentURL` returns the download metadata with a short-lived
-`url` and returns a `*zoowork.Error` with that status and type when the attachment requires streaming.
+through the API. `GetConversationAttachmentURL` returns download metadata with a bearer URL.
+Anyone holding the valid URL can read the file. The method returns a `*zoowork.Error` with that
+status and type when the attachment requires streaming.
 
 ## Verify or release
 
