@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"sync"
@@ -258,10 +260,22 @@ func TestConversationAttachmentStoragePreservesRedirectPolicy(t *testing.T) {
 	requests.Store(0)
 	blocked := errors.New("caller refused redirect")
 	err := load(&http.Client{
-		CheckRedirect: func(*http.Request, []*http.Request) error { return blocked },
+		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+			return fmt.Errorf("caller rejected redirect to %s: %w", req.URL, &url.Error{
+				Op: "redirect", URL: req.URL.String(), Err: blocked,
+			})
+		},
 	})
 	if !errors.Is(err, blocked) || requests.Load() != 1 {
 		t.Fatalf("caller policy gave %d requests and error %v", requests.Load(), err)
+	}
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		if urlErr, ok := cause.(*url.Error); ok && urlErr.URL != "" {
+			t.Fatal("redirect policy error retained a credential-bearing URL")
+		}
+		if strings.Contains(cause.Error(), "path-token") || strings.Contains(cause.Error(), "query-token") {
+			t.Fatal("redirect policy error chain included the credential-bearing path or query")
+		}
 	}
 }
 
@@ -272,23 +286,34 @@ func TestConversationAttachmentStorageErrorOmitsURLAndPreservesCause(t *testing.
 	client, _ := attachmentServer(t, map[string]attachmentReply{
 		attachmentRoute + "/download": {json: `{"url":"` + signedURL + `"}`},
 	})
-	checkRedacted := func(err error) {
+	checkRedacted := func(t *testing.T, err error) {
 		t.Helper()
 		if err == nil {
 			t.Fatal("expected download error")
 		}
-		if message := err.Error(); strings.Contains(message, "/resolver") ||
-			strings.Contains(message, "path-token") || strings.Contains(message, "query-token") {
-			t.Fatal("download error included the credential-bearing path or query")
+		var urlErr *url.Error
+		if !errors.As(err, &urlErr) {
+			t.Fatal("download error lost the URL error type")
+		}
+		if urlErr.URL != "" {
+			t.Error("URL error retained a credential-bearing URL")
+		}
+		for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+			message := cause.Error()
+			if strings.Contains(message, "/resolver") || strings.Contains(message, "path-token") ||
+				strings.Contains(message, "query-token") {
+				t.Error("download error chain included the credential-bearing path or query")
+				break
+			}
 		}
 	}
 	_, err := client.ReadConversationAttachment(t.Context(), "agent-1", "session-1", "event-1:0")
-	checkRedacted(err)
+	checkRedacted(t, err)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err = client.storageBody(ctx, signedURL)
-	checkRedacted(err)
+	checkRedacted(t, err)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled error = %v", err)
 	}
@@ -296,11 +321,26 @@ func TestConversationAttachmentStorageErrorOmitsURLAndPreservesCause(t *testing.
 	ctx, cancel = context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()
 	_, err = client.storageBody(ctx, signedURL)
-	checkRedacted(err)
+	checkRedacted(t, err)
 	var timeout net.Error
 	if !errors.Is(err, context.DeadlineExceeded) || !errors.As(err, &timeout) || !timeout.Timeout() {
 		t.Fatalf("deadline error = %v", err)
 	}
+
+	t.Run("malformed download URL", func(t *testing.T) {
+		_, err := client.storageBody(t.Context(), closed.URL+"/resolver/path-token%zz?signature=query-token")
+		checkRedacted(t, err)
+	})
+
+	t.Run("malformed redirect location", func(t *testing.T) {
+		redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", "/resolver/path-token%zz?signature=query-token")
+			w.WriteHeader(http.StatusFound)
+		}))
+		t.Cleanup(redirect.Close)
+		_, err := client.storageBody(t.Context(), redirect.URL+"/download")
+		checkRedacted(t, err)
+	})
 }
 
 func TestConversationAttachmentEncodesEachPathSegment(t *testing.T) {

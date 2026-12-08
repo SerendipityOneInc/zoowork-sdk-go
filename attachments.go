@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 )
 
 func conversationAttachmentPath(agentID, sessionID, attachmentID string) string {
@@ -68,11 +70,11 @@ func (c *Client) StreamConversationAttachment(ctx context.Context, agentID, sess
 func (c *Client) storageBody(ctx context.Context, target string) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return nil, &attachmentDownloadError{cause: err}
+		return nil, &attachmentDownloadError{cause: redactAttachmentDownloadCause(err)}
 	}
 	response, err := c.storageClient.Do(req)
 	if err != nil {
-		return nil, &attachmentDownloadError{cause: err}
+		return nil, &attachmentDownloadError{cause: redactAttachmentDownloadCause(err)}
 	}
 	if response.StatusCode >= 200 && response.StatusCode < 300 {
 		return response.Body, nil
@@ -80,6 +82,22 @@ func (c *Client) storageBody(ctx context.Context, target string) (io.ReadCloser,
 	defer response.Body.Close()
 	raw, _ := io.ReadAll(response.Body)
 	return nil, responseError(response, raw)
+}
+
+func redactAttachmentDownloadCause(err error) error {
+	if err == nil {
+		return nil
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		// Keep the operation and sanitized cause without retaining the URL-bearing error.
+		return &url.Error{Op: urlErr.Op, Err: redactAttachmentDownloadCause(urlErr.Err)}
+	}
+	// net/http embeds the raw Location in this untyped redirect error.
+	if strings.HasPrefix(err.Error(), "failed to parse Location header ") {
+		return errors.New("invalid attachment download redirect location")
+	}
+	return err
 }
 
 // attachmentDownloadError keeps credential-bearing URLs out of error messages while
