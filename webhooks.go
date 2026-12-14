@@ -86,6 +86,18 @@ type VerifiedWebhook struct {
 }
 
 // WebhookEvent is the signed event envelope. Extra holds unknown top-level fields.
+//
+// Data is passed through unchanged. Two of its fields are worth handling by value. On
+// run.finished, terminal_outcome is one of succeeded, failed, timed_out, cancelled_by_user,
+// cancelled_by_system, approval_rejected, policy_denied or billing_rejected. A run refused
+// because the account has no credits left or no active subscription keeps status "failed" and
+// reports billing_rejected; runs from before that value was introduced report policy_denied for
+// the same case, so accept both. On schedule.paused, the optional pause_reason is the
+// machine-readable reason the platform paused the schedule, for example
+// billing_insufficient_credits or billing_no_active_subscription after a scheduled run was
+// refused for billing, or a vault_* reason; it is absent when the schedule was disabled through
+// the API. Set enabled to true to resume; missed fires are not replayed. Both are plain strings,
+// so a new value needs no SDK release.
 type WebhookEvent struct {
 	Object        string `json:"object"`
 	ID            string `json:"id"`
