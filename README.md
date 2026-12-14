@@ -42,7 +42,7 @@ The SDK also covers Agent Build, sharing and installation, revision inspection, 
 Use `CreateMCPServer` with a Project API key to register a public HTTPS MCP endpoint as a
 draft. Pass its `revision` to `EnableMCPServer`, then poll `GetMCPServer` until the
 registration is active or reports `last_error`. The registry is scoped to the key's project
-and requires rollout for that project. Raw tool names use 1–44 ASCII letters, digits,
+and is available to every Platform project. Raw tool names use 1–44 ASCII letters, digits,
 underscores, or hyphens.
 
 Use the active registration's `server_id` in the Agent's `resource.mcp`:
