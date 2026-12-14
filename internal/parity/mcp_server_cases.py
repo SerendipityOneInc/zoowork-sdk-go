@@ -5,6 +5,7 @@ from cases import A, AGENT, KEY, MARKER, Case, Request, call, get, post, put
 MCP_SERVER_CASES = []
 BASE = "/mcp/servers"
 SERVER_ID = "t-12345678"
+UNREGISTERED_SERVER_ID = "t-deadbeef"
 PATH = f"{BASE}/{SERVER_ID}"
 KEY_ARG = KEY["Idempotency-Key"]
 
@@ -51,7 +52,7 @@ registry_case(
 registry_case(
     "GetMCPServer", "get", "get", ["id:/? +"],
     get(f"{BASE}/id%3A%2F%3F%20%2B", response=active),
-    title="GetMCPServer escapes the ID as a path segment",
+    title="GetMCPServer path encoding with a synthetic ID",
 )
 
 update = {"revision": 3, "description": ""}
@@ -65,9 +66,13 @@ registry_case(
 update = {"revision": 4, "tools": []}
 registry_case(
     "UpdateMCPServer", "update", "update", [SERVER_ID, update, KEY_ARG],
-    Request("PATCH", PATH, body=update, headers=KEY, response={**draft, "revision": 5, "tools": []}),
+    Request("PATCH", PATH, body=update, headers=KEY, status=400,
+            response={"code": "invalid_request", "detail": "Invalid tenant MCP request"}),
     py_args=[SERVER_ID, update], kwargs={"idempotency_key": KEY_ARG},
-    title="UpdateMCPServer forwards an explicit empty tool list",
+    title="UpdateMCPServer forwards an empty tool list and preserves invalid_request",
+    error=True,
+    result={"status": 400, "type": "invalid_request", "code": "invalid_request",
+            "retryable": False, "request_id": ""},
 )
 
 action = {"revision": 5, "reason": "change + audit"}
@@ -112,8 +117,9 @@ registry_case(
 )
 
 for method, ts, py, args, py_args, kwargs, request, code in (
-    ("GetMCPServer", "get", "get", ["missing"], ["missing"], {},
-     get(BASE + "/missing", status=404, response={"code": "server_not_found", "detail": "Not found"}),
+    ("GetMCPServer", "get", "get", [UNREGISTERED_SERVER_ID], [UNREGISTERED_SERVER_ID], {},
+     get(f"{BASE}/{UNREGISTERED_SERVER_ID}", status=404,
+         response={"code": "server_not_found", "detail": "Tenant MCP server not found"}),
      "server_not_found"),
     ("EnableMCPServer", "enable", "enable", [SERVER_ID, action, KEY_ARG], [SERVER_ID, action],
      {"idempotency_key": KEY_ARG},
