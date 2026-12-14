@@ -7,6 +7,7 @@ HTTP client cleanup is covered by the respective SDK's own tests.
 | Capability | Coverage |
 | --- | --- |
 | Models, Agents and assignments | Catalog shapes, lifecycle, desired-state readiness, numeric pagination, labels, and attached Skills |
+| Tenant MCP registration | Registry lifecycle, revision guards, tool refresh, pagination, audit events, and registered Agent references |
 | Agent Build and revisions | Build creation, session and run reads, apply and confirmed rebuild, safe publishing, revision lists and diffs |
 | Sharing and installation | Share link creation, listing and revocation, install preview and writes, cursor filters, installed Agent updates |
 | Channels and system prompts | Manual configuration, guided setup, Feishu aliases, prompt inspection, preview, upgrade |

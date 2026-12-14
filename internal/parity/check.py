@@ -15,13 +15,14 @@ from urllib.parse import parse_qs, urlsplit
 from build_cases import BUILD_CASES
 from cases import CASES, MISSING, url_values
 from helper_cases import HELPER_CASES
+from mcp_server_cases import MCP_SERVER_CASES
 from session_model_cases import SESSION_MODEL_CASES
 from sharing_cases import SHARING_CASES
 
 HERE = Path(__file__).resolve().parent
 GO_ROOT = HERE.parents[1]
 LIFECYCLE_METHODS = {"go": {"CloseIdleConnections"}, "ts": set(), "py": {"aclose"}}
-CONTRACT_CASES = CASES + BUILD_CASES + SHARING_CASES + SESSION_MODEL_CASES + HELPER_CASES
+CONTRACT_CASES = CASES + BUILD_CASES + SHARING_CASES + SESSION_MODEL_CASES + MCP_SERVER_CASES + HELPER_CASES
 
 
 def normalize(value, kind):
@@ -199,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    do_GET = do_POST = do_PUT = do_DELETE = exchange
+    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = exchange
 
 
 def check_group(gateway, language, command, cwd, cases, python_source):

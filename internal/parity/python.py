@@ -49,6 +49,11 @@ def encode_value(value):
 
 async def main():
     async with zoowork.ZooworkClient() as client:
+        registry_methods = {
+            f"mcp_servers.{name}": getattr(client.mcp_servers, name)
+            for name in dir(client.mcp_servers)
+            if not name.startswith("_") and callable(getattr(client.mcp_servers, name))
+        }
         for line in sys.stdin:
             try:
                 call = json.loads(line)
@@ -56,7 +61,7 @@ async def main():
                 if method == "__capabilities__":
                     methods = [name for name in dir(client)
                                if not name.startswith("_") and callable(getattr(client, name))]
-                    print(json.dumps({"result": methods}), flush=True)
+                    print(json.dumps({"result": [*methods, *registry_methods]}), flush=True)
                     continue
                 if method == "upload_skill":
                     args[0] = args[0].encode()
@@ -65,7 +70,8 @@ async def main():
                 target = zoowork if call.get("helper") else client
                 if call.get("helper"):
                     args = helper_args(method, args)
-                result = getattr(target, method)(*args, **call.get("kwargs", {}))
+                operation = registry_methods[method] if method.startswith("mcp_servers.") else getattr(target, method)
+                result = operation(*args, **call.get("kwargs", {}))
                 if inspect.isawaitable(result):
                     result = await result
                 if after := call.get("after"):

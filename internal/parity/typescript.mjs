@@ -4,6 +4,10 @@ import { resolve } from 'node:path'
 
 const sdk = await import(pathToFileURL(resolve(process.argv[2], 'dist/index.js')))
 const client = sdk.createZooworkClient()
+const clientMethods = { ...client }
+for (const [name, method] of Object.entries(client.mcpServers)) {
+  clientMethods[`mcpServers.${name}`] = method.bind(client.mcpServers)
+}
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity })
 
 function streamBytes(raw) {
@@ -33,12 +37,13 @@ for await (const line of lines) {
   try {
     const { method, args, after, iterate = false, helper = false } = JSON.parse(line)
     if (method === '__capabilities__') {
-      console.log(JSON.stringify({ result: Object.keys(client).filter(name => typeof client[name] === 'function') }))
+      console.log(JSON.stringify({ result: Object.keys(clientMethods).filter(name => typeof clientMethods[name] === 'function') }))
       continue
     }
     if (method === 'uploadSkill') args[0] = new TextEncoder().encode(args[0])
     if (method === 'uploadSkillVersion') args[1] = new TextEncoder().encode(args[1])
-    let result = (helper ? sdk : client)[method](...(helper ? helperArgs(method, args) : args))
+    const target = method.startsWith('mcpServers.') ? clientMethods : helper ? sdk : client
+    let result = target[method](...(helper ? helperArgs(method, args) : args))
     if (after) result = (await result)[after]()
     if (iterate) {
       const items = []
