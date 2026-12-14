@@ -37,6 +37,29 @@ Run [the quickstart](examples/quickstart) with `go run ./examples/quickstart`. I
 
 The SDK also covers Agent Build, sharing and installation, revision inspection, Session model settings, Skills, system prompts, approvals, custom tools, artifacts, conversation attachments, schedules, sandbox files and execution, database views, usage, balance, run output, webhooks and Vault. Use `go doc github.com/SerendipityOneInc/zoowork-sdk-go.Client` to inspect the installed client.
 
+## Tenant MCP registration
+
+Use `CreateMCPServer` with a Project API key to register a public HTTPS MCP endpoint as a
+draft. Pass its `revision` to `EnableMCPServer`, then poll `GetMCPServer` until the
+registration is active or reports `last_error`. The registry is scoped to the key's project
+and requires rollout for that project. Raw tool names use 1–44 ASCII letters, digits,
+underscores, or hyphens.
+
+Use the active registration's `server_id` in the Agent's `resource.mcp`:
+
+```go
+agent, err := client.CreateAgent(ctx, zoowork.Object{
+    "resource": zoowork.Object{
+        "name": "Orders",
+        "mcp": []zoowork.RegisteredMCPReference{{ServerID: serverID}},
+    },
+}, "")
+```
+
+For page reads, pass the returned `next_cursor` back unchanged. A null cursor marks the
+last page. The registry methods return `zoowork.Object` values with the fields described
+in the [project MCP registration API](https://zoowork.ai/docs/en/api/agents#registered-mcp).
+
 ## Files the Agent delivered to a Session
 
 The Agent delivers files with `deliver_files` (`artifact_publish` for the Artifact library on
