@@ -245,6 +245,10 @@ func schedulePath(agentID, scheduleID string) string {
 func sessionsPath(agentID string) string { return agentPath(agentID) + "/sessions" }
 
 // Wake asks the Agent to handle a message immediately or on its next heartbeat.
+//
+// Deprecated: Engine removed POST /v1/agents/{id}/wake in
+// SerendipityOneInc/zooclaw-engine#3268, so calls return a 404 error. Use
+// TriggerSchedule or a one-shot "at" schedule via CreateSchedule instead.
 func (c *Client) Wake(ctx context.Context, agentID string, input Object) (Object, error) {
 	return c.object(ctx, http.MethodPost, agentPath(agentID)+"/wake", nil, objectOrEmpty(input))
 }
