@@ -116,6 +116,21 @@ registry_case(
     py_args=[SERVER_ID], kwargs=audit_filter,
 )
 
+usage_query = {"start_date": "2026-12-01", "end_date": "2026-12-29", "server_id": SERVER_ID,
+               "agent_id": "agt_fixture", "group_by": "tool"}
+usage_metrics = {"calls": 3, "errors": 1, "avg_duration_ms": 12.5, "p95_duration_ms": None}
+registry_case(
+    "GetMCPUsage", "usage", "usage", [{key: [value] for key, value in usage_query.items()}],
+    get("/mcp/usage", query=usage_query, response={
+        "start_date": "2026-12-01", "end_date": "2026-12-29", "group_by": "tool", "total": usage_metrics,
+        "items": [{"server_id": SERVER_ID, "tool": "list_orders", "display_name": None, **usage_metrics}],
+        "truncated": False, **MARKER,
+    }),
+    ts_args=[{"startDate": "2026-12-01", "endDate": "2026-12-29", "serverId": SERVER_ID,
+              "agentId": "agt_fixture", "groupBy": "tool"}],
+    py_args=[], kwargs=usage_query,
+)
+
 for method, ts, py, args, py_args, kwargs, request, code in (
     ("GetMCPServer", "get", "get", [UNREGISTERED_SERVER_ID], [UNREGISTERED_SERVER_ID], {},
      get(f"{BASE}/{UNREGISTERED_SERVER_ID}", status=404,
