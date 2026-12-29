@@ -152,6 +152,16 @@ func (c *Client) ListMCPServerAuditEvents(ctx context.Context, serverID string, 
 	return c.object(ctx, http.MethodGet, mcpServerPath(serverID)+"/audit_events", query, nil)
 }
 
+// GetMCPUsage reports calls, errors and latency for the project's registered MCP
+// servers. Query keys use the API's snake_case names: start_date and end_date
+// (UTC, YYYY-MM-DD, inclusive, at most 90 days, by default the last 30),
+// server_id, agent_id, and group_by ("day", "server", "tool" or "agent").
+// The result is for monitoring, not billing or reconciliation. A deployment
+// without usage data returns HTTP 501 usage_not_supported.
+func (c *Client) GetMCPUsage(ctx context.Context, query url.Values) (Object, error) {
+	return c.object(ctx, http.MethodGet, "/mcp/usage", query, nil)
+}
+
 func mcpServerPath(serverID string) string {
 	return mcpServersPath + "/" + pathSegment(serverID)
 }

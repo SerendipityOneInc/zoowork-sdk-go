@@ -56,6 +56,11 @@ agent, err := client.CreateAgent(ctx, zoowork.Object{
 }, "")
 ```
 
+`GetMCPUsage` reports calls, errors and latency for the project's registered servers. Its query
+accepts `start_date`, `end_date`, `server_id`, `agent_id` and `group_by` (`day` by default,
+`server`, `tool` or `agent`). Dates are UTC and inclusive, up to 90 days; the default is the last
+30. Use it for monitoring, not for billing or reconciliation.
+
 For page reads, pass the returned `next_cursor` back unchanged. A null cursor marks the
 last page. The registry methods return `zoowork.Object` values with the fields described
 in the [project MCP registration API](https://zoowork.ai/docs/en/api/agents#registered-mcp).
