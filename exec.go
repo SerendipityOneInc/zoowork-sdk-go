@@ -131,8 +131,8 @@ func (c *Client) putToStorage(ctx context.Context, upload storageUpload, data []
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil
 	}
-	// The reply can echo parts of the URL, so only its error code is kept. The status is already
-	// known, so a reply that breaks off is reported without the code.
+	// The reply can echo parts of the URL, so only its error code is kept. A reply that breaks
+	// off still has its status, and its code if that part had arrived.
 	raw, _ := io.ReadAll(resp.Body)
 	reply := responseError(resp, nil)
 	reply.Message = fmt.Sprintf("zoowork: upload storage answered HTTP %d", resp.StatusCode)
@@ -153,8 +153,14 @@ func storageSendError(ctx context.Context, err error) error {
 	if errors.As(cause, &urlErr) {
 		cause = urlErr.Err
 	}
-	// A custom transport, such as a retrying one, can put the URL in its own error text.
-	if strings.Contains(cause.Error(), "://") {
+	// A custom transport, such as a retrying one, can put the URL, or just its path and signed query,
+	// in its own error text. Only the kind of failure is safe to keep then.
+	if text := cause.Error(); strings.Contains(text, "://") || strings.Contains(text, "?") {
+		for _, kind := range []error{context.Canceled, context.DeadlineExceeded} {
+			if errors.Is(cause, kind) {
+				return fmt.Errorf("%s: %w", message, kind)
+			}
+		}
 		return errors.New(message)
 	}
 	return fmt.Errorf("%s: %w", message, cause)

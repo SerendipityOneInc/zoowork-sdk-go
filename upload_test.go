@@ -259,6 +259,12 @@ func TestUploadFileStorageErrorsNeverCarryTheSignedURL(t *testing.T) {
 		"transport quotes the URL": {func(r *http.Request) (*http.Response, error) {
 			return nil, fmt.Errorf("PUT %s giving up after 5 attempts", r.URL)
 		}, "zoowork: could not send the file to storage", nil},
+		"transport quotes the signed query": {func(*http.Request) (*http.Response, error) {
+			return nil, errors.New("PUT /path?X-Amz-Signature=sekret failed")
+		}, "zoowork: could not send the file to storage", nil},
+		"timeout that quotes the signed query": {func(*http.Request) (*http.Response, error) {
+			return nil, fmt.Errorf("PUT /path?X-Amz-Signature=sekret: %w", context.DeadlineExceeded)
+		}, "zoowork: could not send the file to storage: context deadline exceeded", context.DeadlineExceeded},
 		"error reply breaks off":   {brokenBody(403), "zoowork: upload storage answered HTTP 403", nil},
 		"success reply breaks off": {brokenBody(200), "", nil},
 	} {
