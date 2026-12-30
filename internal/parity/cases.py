@@ -318,27 +318,47 @@ add("Exec", [AGENT, ["printf", "%s", "a b"]], post(A + "/exec", {"args": ["print
 upload_text = "hello 世界"
 upload_digest = hashlib.sha256(upload_text.encode()).hexdigest()
 upload_path = "folder/file.txt"
+upload_target = "/workspace/" + upload_path
+upload_result = {"size": len(upload_text.encode()), "sha256": upload_digest}
+exec_path = "/tmp/folder/file.txt"
+
+
+def stored_body(headers, raw):
+    assert raw == upload_text.encode(), raw
+    assert headers.get("Content-Length") == str(len(raw)) and not headers.get("Transfer-Encoding"), headers
 
 
 def upload_body(phase):
     def check(_headers, raw):
-        args = __import__("json").loads(raw)["args"]
+        args = json.loads(raw)["args"]
         assert args[0:2] == ["bash", "-c"], args
-        assert args[4].startswith(upload_path + ".upload-"), args
+        assert args[4].startswith(exec_path + ".upload-"), args
         if phase == "create":
             assert "mkdir" in args[2] and len(args) == 5, args
         if phase == "write":
             assert "base64" in args[2] and base64.b64decode(args[5]) == upload_text.encode(), args
         if phase == "move":
-            assert "sha256sum" in args[2] and args[5:7] == [upload_path, upload_digest], args
+            assert "sha256sum" in args[2] and args[5:7] == [exec_path, upload_digest], args
     return check
 
 
-add("UploadFile", [AGENT, upload_path, upload_text],
-    [post(A + "/exec", upload_body(phase), response={"exit_code": 0, "stdout": "/workspace/" + upload_path, "stderr": ""})
+# Inside /workspace: the Files API, with the bytes sent to storage without the API key.
+add("UploadFile", [AGENT, upload_path, upload_text], [
+    post("/files", {"filename": "upload.bin", **upload_result}, status=201, response={
+        "file_id": "file:one", "upload": {"method": "PUT", "url": "__GATEWAY__/storage/file-one?signature=synthetic",
+                                          "headers": {"x-amz-checksum-sha256": "synthetic-checksum"}}}),
+    Request("PUT", "/storage/file-one", query={"signature": "synthetic"}, body=stored_body, response=b"",
+            headers={"x-amz-checksum-sha256": "synthetic-checksum"}, external=True),
+    post("/files/file%3Aone%3Acomplete"),
+    post(A + "/files%3Aimport", {"file_id": "file:one", "path": upload_target},
+         response={"file_id": "file:one", "path": upload_target, **upload_result}),
+    post("/files/file%3Aone/delete"),
+], result={"path": upload_target, **upload_result}, normalize={"go": "upload"})
+# Outside /workspace: base64 chunks through exec.
+add("UploadFile", [AGENT, exec_path, upload_text],
+    [post(A + "/exec", upload_body(phase), response={"exit_code": 0, "stdout": exec_path, "stderr": ""})
      for phase in ("create", "write", "move")],
-    result={"path": "/workspace/" + upload_path, "size": len(upload_text.encode()), "sha256": upload_digest},
-    normalize={"go": "upload"})
+    result={"path": exec_path, **upload_result}, normalize={"go": "upload"})
 add("ListEnvironments", [], rows("/environments", "environments", query={"page": 2}),
     go=[2], ts=[{"page": 2}], kwargs={"page": 2}, result=[ROW])
 add("GetEnvironment", ["env_one"], get("/environments/env_one"))

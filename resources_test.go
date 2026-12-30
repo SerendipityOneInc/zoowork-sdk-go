@@ -193,8 +193,8 @@ func TestSkillUploadUsesMultipartDefaults(t *testing.T) {
 	}
 }
 
-func TestUploadFileChunkDigestAndCleanup(t *testing.T) {
-	const destination = `folder/original file's name`
+func TestUploadFileOutsideWorkspaceChunkDigestAndCleanup(t *testing.T) {
+	const destination = `/tmp/folder/original file's name`
 	content := bytes.Repeat([]byte("0123456789"), 7_200)
 	content = append(content, []byte("suffix")...)
 	wantDigest := fmt.Sprintf("%x", sha256.Sum256(content))
@@ -233,7 +233,7 @@ func TestUploadFileChunkDigestAndCleanup(t *testing.T) {
 					if fail {
 						_, _ = io.WriteString(w, `{"exit_code":3,"stderr":"checksum mismatch"}`)
 					} else {
-						_ = json.NewEncoder(w).Encode(Object{"exit_code": 0, "stdout": "/workspace/" + destination + "\n"})
+						_ = json.NewEncoder(w).Encode(Object{"exit_code": 0, "stdout": destination + "\n"})
 					}
 					return
 				case 5:
@@ -254,7 +254,7 @@ func TestUploadFileChunkDigestAndCleanup(t *testing.T) {
 					t.Fatalf("checksum failure = %v, calls = %d", err, calls.Load())
 				}
 			} else if err != nil || result.SHA256 != wantDigest || result.Size != int64(len(content)) ||
-				result.Path != "/workspace/"+destination || calls.Load() != 4 {
+				result.Path != destination || calls.Load() != 4 {
 				t.Fatalf("success = %+v, %v, calls = %d", result, err, calls.Load())
 			}
 		})

@@ -65,6 +65,23 @@ For page reads, pass the returned `next_cursor` back unchanged. A null cursor ma
 last page. The registry methods return `zoowork.Object` values with the fields described
 in the [project MCP registration API](https://zoowork.ai/docs/en/api/agents#registered-mcp).
 
+## Upload a file into the sandbox
+
+`UploadFile` copies an `io.Reader` into the Agent's sandbox and verifies the SHA-256 there before
+the file appears at its path. A relative path resolves against `/workspace`. It needs an
+agent-scope sandbox.
+
+Inside `/workspace`, the content is read into memory and can be up to 256 MiB. Paths containing
+`..` and targets that are symlinks or directories are rejected. Overwriting a file keeps its
+permissions, and a file that already has the same content is not rewritten. The bytes go to file
+storage through a signed URL, without your API key, so your network must allow HTTPS to the storage
+host as well as to the API. The SDK then tries to delete that temporary copy. A failed delete does
+not change the upload's outcome, and the copy may stay in your project. If the connection is lost
+during the last step, the file may already be in place: check it before uploading again.
+
+An absolute path outside `/workspace`, such as `/tmp/report.pdf`, is sent through `Exec` about
+72 KB per call instead, so it suits files up to a few megabytes.
+
 ## Files the Agent delivered to a Session
 
 The Agent delivers files with `deliver_files` (`artifact_publish` for the Artifact library on

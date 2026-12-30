@@ -1,6 +1,7 @@
 package zoowork
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -10,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -29,8 +32,21 @@ func (c *Client) Exec(ctx context.Context, agentID string, args []string) (Objec
 	return c.object(ctx, http.MethodPost, agentPath(agentID)+"/exec", nil, Object{"args": args})
 }
 
-// UploadFile copies content to the Agent sandbox and exposes it at path after checksum verification.
-// The path can be absolute or relative to the Agent workspace.
+// UploadFile copies content into the Agent sandbox so the Agent can read it at path. The path is
+// absolute, or relative to /workspace; parent directories are created.
+//
+// Inside /workspace the content is read into memory, up to 256 MiB, and sent to file storage
+// through a signed URL without the API key. The sandbox downloads it and checks its SHA-256 before
+// it replaces an existing file. A path with a ".." segment, and a target that is a symlink or a
+// directory, are rejected. An existing file keeps its permissions and is left untouched when the
+// content is already the same. The SDK then tries to delete the temporary stored copy. A failed
+// delete does not change the result, and the copy may stay in the project.
+//
+// An absolute path outside /workspace is written through Exec instead, about 72 KB per call, which
+// suits files up to a few megabytes.
+//
+// Both need an agent-scope sandbox and a rendered config, as Exec does. If the connection is lost
+// during the import, the file may already be in place: check the target before uploading again.
 func (c *Client) UploadFile(ctx context.Context, agentID, path string, content io.Reader) (UploadFileResult, error) {
 	if path == "" {
 		return UploadFileResult{}, errors.New("zoowork: upload path is required")
@@ -38,10 +54,114 @@ func (c *Client) UploadFile(ctx context.Context, agentID, path string, content i
 	if content == nil {
 		return UploadFileResult{}, errors.New("zoowork: upload content reader is required")
 	}
-	// A relative path beginning with "-" must be a path even when passed to a shell utility.
-	if strings.HasPrefix(path, "-") {
-		path = "./" + path
+	// No other path clean-up here: the server decides what "..", "." and symlinks mean.
+	if !strings.HasPrefix(path, "/") {
+		path = "/workspace/" + path
 	}
+	if strings.HasPrefix(path, "/workspace/") {
+		return c.uploadThroughFiles(ctx, agentID, path, content)
+	}
+	return c.uploadThroughExec(ctx, agentID, path, content)
+}
+
+const maxUploadBytes = 256 << 20
+
+type storageUpload struct {
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers"`
+}
+
+func (c *Client) uploadThroughFiles(ctx context.Context, agentID, path string, content io.Reader) (UploadFileResult, error) {
+	// The size and checksum are declared before the bytes are sent. One byte over the limit is
+	// enough to reject a larger file instead of truncating it.
+	data, err := io.ReadAll(io.LimitReader(content, maxUploadBytes+1))
+	if err != nil {
+		return UploadFileResult{}, fmt.Errorf("zoowork: read upload content: %w", err)
+	}
+	if len(data) > maxUploadBytes {
+		return UploadFileResult{}, errors.New("zoowork: upload content is larger than 256 MiB")
+	}
+	digest := sha256.Sum256(data)
+	var file struct {
+		ID     string        `json:"file_id"`
+		Upload storageUpload `json:"upload"`
+	}
+	if err := c.json(ctx, http.MethodPost, "/files", nil,
+		Object{"filename": "upload.bin", "size": len(data), "sha256": hex.EncodeToString(digest[:])}, nil, &file); err != nil {
+		return UploadFileResult{}, err
+	}
+	filePath := "/files/" + pathSegment(file.ID)
+	defer func() {
+		// Best effort: the caller needs the upload's own outcome, not the cleanup's.
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = c.json(cleanup, http.MethodPost, filePath+"/delete", nil, nil, nil, nil)
+	}()
+	if err := c.putToStorage(ctx, file.Upload, data); err != nil {
+		return UploadFileResult{}, err
+	}
+	if err := c.json(ctx, http.MethodPost, filePath+"%3Acomplete", nil, nil, nil, nil); err != nil {
+		return UploadFileResult{}, err
+	}
+	var written UploadFileResult
+	if err := c.json(ctx, http.MethodPost, agentPath(agentID)+"/files%3Aimport", nil,
+		Object{"file_id": file.ID, "path": path}, nil, &written); err != nil {
+		return UploadFileResult{}, err
+	}
+	return written, nil
+}
+
+var storageErrorCode = regexp.MustCompile(`<Code>([^<]+)</Code>`)
+
+// putToStorage sends the bytes to the signed URL. The URL is its own authorization, so the API key
+// stays off this request and the URL stays out of every error.
+func (c *Client) putToStorage(ctx context.Context, upload storageUpload, data []byte) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, upload.URL, bytes.NewReader(data))
+	if err != nil {
+		return storageSendError(ctx, err)
+	}
+	for key, value := range upload.Headers {
+		req.Header.Set(key, value)
+	}
+	resp, err := c.storageClient.Do(req)
+	if err != nil {
+		return storageSendError(ctx, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return nil
+	}
+	// The reply can echo parts of the URL, so only its error code is kept. The status is already
+	// known, so a reply that breaks off is reported without the code.
+	raw, _ := io.ReadAll(resp.Body)
+	reply := responseError(resp, nil)
+	reply.Message = fmt.Sprintf("zoowork: upload storage answered HTTP %d", resp.StatusCode)
+	if match := storageErrorCode.FindSubmatch(raw); match != nil {
+		reply.Type = string(match[1])
+		reply.Message += " " + reply.Type
+	}
+	return reply
+}
+
+func storageSendError(ctx context.Context, err error) error {
+	const message = "zoowork: could not send the file to storage"
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s: %w", message, ctx.Err())
+	}
+	cause := redactAttachmentDownloadCause(err)
+	var urlErr *url.Error
+	if errors.As(cause, &urlErr) {
+		cause = urlErr.Err
+	}
+	// A custom transport, such as a retrying one, can put the URL in its own error text.
+	if strings.Contains(cause.Error(), "://") {
+		return errors.New(message)
+	}
+	return fmt.Errorf("%s: %w", message, cause)
+}
+
+// uploadThroughExec writes absolute paths outside /workspace, which the Files import does not accept.
+func (c *Client) uploadThroughExec(ctx context.Context, agentID, path string, content io.Reader) (UploadFileResult, error) {
 	var nonce [16]byte
 	rand.Read(nonce[:])
 	nonce[6] = nonce[6]&0x0f | 0x40
